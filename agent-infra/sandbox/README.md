@@ -12,6 +12,7 @@
 - [Agent 沙箱技术全景](./02-sandbox-landscape.md)：如何区分编排管理、运行时接入和执行隔离？
 - [Host、Guest、VMM 与 KVM 的位置](./03-host-guest-vmm.md)：用户进程、两套内核和虚拟化组件分别在哪里运行？
 - [沙箱平台如何直接管理 Cloud Hypervisor](./04-cloud-hypervisor.md)：API 请求如何变成节点上的一个独立沙箱 VM？
+- [为什么 microVM 更适合隔离不可信的 Agent 代码？](./04a-microvm-security.md)：内核失陷会造成什么后果，microVM 怎样限制影响范围？
 
 ## 二、理解启动与预热池
 

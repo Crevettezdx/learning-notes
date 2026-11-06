@@ -90,5 +90,5 @@
 
 ---
 
-相关内容：[Host、Guest、VMM 与 KVM 的位置](./03-host-guest-vmm.md) · [从零启动一个可用沙箱](./05-cold-start.md)
+相关内容：[microVM 的安全隔离机制](./04a-microvm-security.md) · [Host、Guest、VMM 与 KVM 的位置](./03-host-guest-vmm.md) · [从零启动一个可用沙箱](./05-cold-start.md)
 
