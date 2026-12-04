@@ -17,9 +17,13 @@
 
 - [DeepSeek-V4.1-Flash 架构学习笔记](./model-architecture/deepseek-v4.1-flash/README.md)：围绕长任务 Agent，梳理 CED、CSA2、分层稀疏索引、SWA Bounded Replay、后训练与系统启示。
 
-## 学习方法
+## Skills
 
 - [论文交互学习 Skill](./skills/paper-learning/SKILL.md)：先由助手通读、讲解论文，再逐个逻辑单元讨论，确认后沉淀以图为主的 Markdown 笔记。
+- [架构图与数据流 Skill（flow-arch）](./skills/flow-arch/SKILL.md)：用 Python 生成架构图、数据流图及 7 种配套版式，带浏览器布局检查，输出 HTML 和 PNG。
+- [验证报告 Skill（verify-report）](./skills/verify-report/SKILL.md)：基于 Playwright 截图与红框标注生成面向审阅者的验证报告，支持左右对照并输出 HTML 与 PR 用 Markdown。
+- [讲解视频 Skill（explainer-video）](./skills/explainer-video/SKILL.md)：用 Python 编写配音与分镜脚本，自动合成语音、渲染帧并生成带字幕的 1080p 技术讲解视频。
+- [复杂任务分工 Skill（delegate）](./skills/delegate/SKILL.md)：由主 Agent 负责计划、拆分与验收，子 Agent 负责实施，记录过程问题并在任务结束后沉淀规则改进。
 
 ## 目录约定
 
@@ -40,9 +44,13 @@ learning-notes/
 │       ├── …                         # 独立学习单元
 │       └── assets/                   # 正文引用图片
 └── skills/
-    └── paper-learning/              # 可复用的论文学习 Skill
-        ├── SKILL.md
-        └── agents/openai.yaml
+    ├── paper-learning/               # 可复用的论文学习 Skill
+    │   ├── SKILL.md
+    │   └── agents/openai.yaml
+    ├── flow-arch/                    # 架构图与数据流生成 Skill
+    ├── verify-report/                # 截图红框验证报告 Skill
+    ├── explainer-video/              # 1080p 技术讲解视频 Skill
+    └── delegate/                     # 复杂任务分工与验收 Skill
 ```
 
 - 每个主题使用独立目录，主题 README 作为入口。
