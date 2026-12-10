@@ -2,8 +2,8 @@
 
     python3 build.py <报告目录> [--image-base URL | --image-map 文件名到地址的 JSON]
 
-- <目录>/验证报告.html：完整阅读版，左侧目录，截图以 base64 内嵌，单个文件可以直接发。
-- <目录>/验证报告.md：贴进 PR 用。图片路径默认是 shots/<文件名>；截图上传后，用 --image-base 换成统一的
+- <目录>/【验证报告】<短标题>.html：完整阅读版，左侧目录，截图以 base64 内嵌，单个文件可以直接发。
+- <目录>/【验证报告】<短标题>.md：贴进 PR 用。图片路径默认是 shots/<文件名>；截图上传后，用 --image-base 换成统一的
   地址前缀，或用 --image-map <json> 按文件名逐个换（{"01-xxx.png": "https://…"}，每张图地址不同时用）。并排的图用 HTML 表格，GitLab、AtomGit、GitHub 的 Markdown 都能显示。
 
 report.json 的格式见 SKILL.md。图上的框和说明由 annotate.py 画在截图里，这里不再重复；
@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import html
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -22,6 +23,19 @@ from pathlib import Path
 CONTENT_W = 1040  # 正文宽度（px），并排图按这个宽度算各列比例
 COL_GAP, IMG_GAP, TITLE_H, CAPTION_H = 16, 10, 30, 26
 MAIN_MIN = 60  # 重点列（"main": true）至少占的宽度百分比
+MAX_SHORT_TITLE = 10
+FILENAME_UNSAFE = re.compile(r'[\\/:*?"<>|\s]+')
+
+
+def report_stem(report: dict) -> str:
+    """生成报告文件名前缀：【验证报告】<短标题>（短标题不超过 10 字）。"""
+    short = str(report.get("short_title") or "").strip()
+    if not short:
+        title = str(report.get("title") or "").strip()
+        short = re.sub(r"^(?:【)?验证报告(?:】)?[：:\s\-—]*", "", title)
+        short = re.sub(r"验证报告$", "", short).strip()[:MAX_SHORT_TITLE]
+    short = FILENAME_UNSAFE.sub("", short)[:MAX_SHORT_TITLE]
+    return f"【验证报告】{short}" if short else "【验证报告】"
 
 CSS = """
 *{box-sizing:border-box}
@@ -47,9 +61,9 @@ table.t th{background:#f3f4f6;font-weight:600;white-space:nowrap}
 .kv{display:grid;grid-template-columns:70px 1fr;gap:3px 12px;font-size:14.5px;margin-bottom:8px}.kv .k{color:#6b7280}
 .verified{background:#eff6ff;border-left:3px solid #2563eb;padding:6px 12px;margin:8px 0 14px;font-size:14.5px}
 .row{display:flex;gap:16px;align-items:stretch;margin:6px 0 16px}
-.col{display:flex;flex-direction:column;gap:10px;justify-content:space-between}
+.col{display:flex;flex-direction:column;gap:10px;justify-content:space-between;min-width:0}
 .col .imgs{display:flex;flex-direction:column;gap:10px;flex:1;justify-content:space-between}
-.coltitle{font-weight:600;font-size:14px;color:#1f2937;height:20px;line-height:20px}
+.coltitle{font-weight:600;font-size:14px;color:#1f2937;line-height:1.4;min-height:20px}
 .rowtitle{font-weight:600;font-size:14.5px;margin:14px 0 6px;color:#111827}
 .cap{font-size:13.5px;color:#374151;font-weight:600;margin-bottom:4px}
 .fig img{width:100%;display:block;border:1px solid #d1d5db;border-radius:6px}
@@ -106,10 +120,16 @@ def column_widths(shots: Path, cols: list[dict], show_caps: bool) -> list[float]
     return shares
 
 
-def figure_html(shots: Path, img: dict, show_cap: bool) -> str:
-    data = base64.b64encode((shots / img["file"]).read_bytes()).decode()
+def figure_html(shots: Path, img: dict, show_cap: bool, *, single: bool = False) -> str:
+    img_path = shots / img["file"]
+    data = base64.b64encode(img_path.read_bytes()).decode()
     cap = f"<div class='cap'>{esc(img['caption'])}</div>" if show_cap and img.get("caption") else ""
-    return f"<div class='fig'>{cap}<img src='data:image/png;base64,{data}' alt='{esc(img.get('caption', ''))}'></div>"
+    style = ""
+    if single:
+        w, _ = png_size(img_path)
+        if w < CONTENT_W:
+            style = f" style='max-width:{w}px'"
+    return f"<div class='fig'>{cap}<img src='data:image/png;base64,{data}' alt='{esc(img.get('caption', ''))}'{style}></div>"
 
 
 def step_text(s: dict) -> list[tuple[str, str]]:
@@ -163,24 +183,26 @@ def build_html(root: Path, report: dict) -> Path:
                    + f"</div><div class='verified'><b>验证了：</b>{esc(s['verified'])}</div>")
         for block in blocks_of(s):
             if "image" in block:
-                out.append(figure_html(shots, block["image"], show_caps))
+                out.append(figure_html(shots, block["image"], show_caps, single=True))
                 continue
             row = block["row"]
             if row.get("title"):
                 out.append(f"<div class='rowtitle'>{esc(row['title'])}</div>")
+            single_col = len(row["cols"]) == 1
             widths = column_widths(shots, row["cols"], show_caps)
             out.append("<div class='row'>")
             for col, w in zip(row["cols"], widths):
                 title = f"<div class='coltitle'>{esc(col['title'])}</div>" if col.get("title") else ""
                 caps = show_caps and not (col.get("title") and len(col["images"]) == 1)
                 out.append(f"<div class='col' style='width:{w:.2f}%'>{title}<div class='imgs'>"
-                           + "".join(figure_html(shots, img, caps) for img in col["images"]) + "</div></div>")
+                           + "".join(figure_html(shots, img, caps, single=single_col) for img in col["images"])
+                           + "</div></div>")
             out.append("</div>")
         if s.get("evidence"):
             out.append(f"<pre>{esc(s['evidence'])}</pre>")
         out.append("</div>")
     out.append("</main></body></html>")
-    target = root / "验证报告.html"
+    target = root / f"{report_stem(report)}.html"
     target.write_text("\n".join(out), encoding="utf-8")
     return target
 
@@ -231,7 +253,7 @@ def build_md(root: Path, report: dict, image_base: str, image_map: dict | None =
             lines += ["<table><tr>" + "".join(cells) + "</tr></table>", ""]
         if s.get("evidence"):
             lines += ["```", s["evidence"], "```"]
-    target = root / "验证报告.md"
+    target = root / f"{report_stem(report)}.md"
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return target
 

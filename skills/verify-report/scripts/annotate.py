@@ -9,8 +9,8 @@
     m.locator(page.get_by_role("button", name="上传"), "从这里上传")
     m.locators([row.locator("td").nth(0), row.locator("td").nth(1)], "u_li 是访客")  # 几个元素合成一个框
     m.box(100, 200, 300, 40, "手工指定的区域")             # 页面坐标
-    marks = m.shot("shots/08-upload.png")                 # 截图并清掉标注，返回说明列表
-    m.shot("shots/07-role.png", around=60)               # 只截框附近 60 像素：宽页面上的小细节
+    marks = m.shot("shots/08-upload.png")                 # 默认拍完整视口并清掉标注，保留界面上下文
+    m.shot("shots/07-cli.png", around=32)                 # 仅用于终端页裁空白，或裁剪后仍可辨认所属界面的区域
 
 marks 是这张图上各个框的说明（["错误密码被拒绝", ...]），记在 shots/marks.json 里，check.py 用它确认每张图都画了框。
 框上只写说明、不加编号：报告不在图下重复这些说明，编号没有对照对象，还容易被看成字母 l。
@@ -155,17 +155,46 @@ class Marker:
         self._marks.append({"x": x, "y": y, "w": w, "h": h, "label": label})
         return self
 
-    def shot(self, path: str | Path, *, around: int | None = None, **screenshot_args) -> list[str]:
+    def shot(
+        self,
+        path: str | Path,
+        *,
+        around: int | None = None,
+        container=None,
+        pad: int = 36,
+        **screenshot_args,
+    ) -> list[str]:
         """Draw the marks, take the screenshot, remove the marks; returns the numbered captions.
 
-        ``around=N`` crops the screenshot to the marked area plus N pixels on every side (the labels
-        included), so a small detail on a wide page stays readable when the report shows it small.
+        - ``container`` (CSS selector or Locator): crop to the container plus all drawn marks and
+          ``pad`` pixels of margin (clamped to the viewport). Use for centered-card or standalone
+          dialog pages so excessive outer whitespace is removed while keeping the full card context.
+        - ``around=N``: crop to the marked area plus N pixels on every side (labels included). Use
+          mainly for ``terminal_page`` outputs.
         """
+        if around is not None and container is not None:
+            raise ValueError("use either around or container, not both")
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         marks, self._marks = self._marks, []
         self.page.evaluate(_DRAW, [marks, self.color])
-        if around is not None and marks:
+        if container is not None:
+            loc = self.page.locator(container).first if isinstance(container, str) else container
+            b = loc.bounding_box()
+            if not b:
+                self.page.evaluate(_CLEAR)
+                raise LookupError(f"container not visible: {container}")
+            x0, y0 = b["x"], b["y"]
+            x1, y1 = b["x"] + b["width"], b["y"] + b["height"]
+            if marks:
+                r = self.page.evaluate(_EXTENT)
+                x0, y0 = min(x0, r["x0"]), min(y0, r["y0"])
+                x1, y1 = max(x1, r["x1"]), max(y1, r["y1"])
+            vw, vh = self.page.viewport_size["width"], self.page.viewport_size["height"]
+            x0, y0 = max(0, x0 - pad), max(0, y0 - pad)
+            x1, y1 = min(vw, x1 + pad), min(vh, y1 + pad)
+            screenshot_args["clip"] = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+        elif around is not None and marks:
             # the boxes and their labels as drawn, so a label beside a box is never cut off
             r = self.page.evaluate(_EXTENT)
             vw, vh = self.page.viewport_size["width"], self.page.viewport_size["height"]

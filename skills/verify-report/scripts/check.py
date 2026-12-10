@@ -18,10 +18,41 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 import sys
 from pathlib import Path
 
-MAX, MAX_BG = 120, 80
+MAX, MAX_BG, MAX_SHORT_TITLE = 120, 80, 10
+MIN_COL_PCT = 25.0  # 并排时单列最小宽度占比，低于该值容易看不清文字或标题折行挤压
+CONTENT_W, COL_GAP, IMG_GAP, TITLE_H, CAPTION_H, MAIN_MIN = 1040, 16, 10, 30, 26, 60
+FILENAME_UNSAFE = re.compile(r'[\\/:*?"<>|\s]')
+
+
+def _png_size(path: Path) -> tuple[int, int]:
+    with path.open("rb") as f:
+        head = f.read(24)
+    return struct.unpack(">II", head[16:24])
+
+
+def _column_widths(shots: Path, cols: list[dict], show_caps: bool) -> list[float]:
+    per_width, fixed = [], []
+    for col in cols:
+        ratio = sum(h / w for w, h in (_png_size(shots / img["file"]) for img in col["images"]))
+        extra = (TITLE_H if col.get("title") else 0) + IMG_GAP * (len(col["images"]) - 1)
+        if show_caps and not (col.get("title") and len(col["images"]) == 1):
+            extra += CAPTION_H * sum(1 for img in col["images"] if img.get("caption"))
+        extra += 2 * len(col["images"])
+        per_width.append(ratio)
+        fixed.append(extra)
+    usable = CONTENT_W - COL_GAP * (len(cols) - 1)
+    height = (usable + sum(g / s for g, s in zip(fixed, per_width))) / sum(1 / s for s in per_width)
+    shares = [(height - g) / s / usable * 100 for g, s in zip(fixed, per_width)]
+    main = [i for i, col in enumerate(cols) if col.get("main")]
+    if main and sum(shares[i] for i in main) < MAIN_MIN:
+        rest = sum(shares[i] for i in range(len(cols)) if i not in main)
+        for i in range(len(cols)):
+            shares[i] = MAIN_MIN / len(main) if i in main else shares[i] / rest * (100 - MAIN_MIN)
+    return shares
 LOCAL_IPS = {"127.0.0.1", "0.0.0.0"}
 IP = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
 # 报告不体现是 AI 做的验证（被测产品自己的「智能体」等功能名不算）
@@ -58,9 +89,15 @@ def check(root: Path) -> list[str]:
     shots = root / "shots"
     marks_file = shots / "marks.json"
     marks = json.loads(marks_file.read_text(encoding="utf-8")) if marks_file.exists() else {}
-    for key in ("title", "background", "scope", "steps"):
+    for key in ("title", "short_title", "background", "scope", "steps"):
         if not report.get(key):
             problems.append(f"缺少 {key}")
+    short_title = str(report.get("short_title") or "").strip()
+    if short_title:
+        if len(short_title) > MAX_SHORT_TITLE:
+            problems.append(f"short_title「{short_title}」{len(short_title)} 字，超过 {MAX_SHORT_TITLE} 字：文件名需控制在 10 个字以内")
+        if FILENAME_UNSAFE.search(short_title):
+            problems.append(f"short_title「{short_title}」含路径非法字符或空格：仅保留简洁标题文字")
     if report.get("issues"):
         problems.append("报告里不写遗留问题：没解决的问题在交付时单独告诉用户")
     for i, line in enumerate(report.get("background", []), 1):
@@ -100,6 +137,18 @@ def check(root: Path) -> list[str]:
                 problems.append(f"{name} 有多张图，{img.get('file')} 要写标题（显示在图上方）")
             if len(images) == 1 and img.get("caption"):
                 problems.append(f"{name} 只有一张图，不写标题：图上的框已经说明了")
+        show_caps = len(images) > 1
+        for ri, row in enumerate(s.get("rows", []), 1):
+            cols = row.get("cols", [])
+            if len(cols) > 1 and all((shots / img.get("file", "")).exists() for c in cols for img in c.get("images", [])):
+                widths = _column_widths(shots, cols, show_caps)
+                for ci, (col, w) in enumerate(zip(cols, widths), 1):
+                    if w < MIN_COL_PCT:
+                        files = "、".join(img["file"] for img in col.get("images", []))
+                        problems.append(
+                            f"{name} 第 {ri} 行第 {ci} 列（{files}）并排宽度仅 {w:.1f}%（低于 {MIN_COL_PCT:.0f}%），"
+                            f"图上文字会太小：请改为上下排列（拆成两行或通栏）"
+                        )
     found = set()
     for text in texts(report):
         for ip in IP.findall(text):
