@@ -20,6 +20,10 @@ import struct
 import sys
 from pathlib import Path
 
+# 使用脚本自身的目录，调用方的当前工作目录不影响 check 的定位。
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check
+
 CONTENT_W = 1040  # 正文宽度（px），并排图按这个宽度算各列比例
 COL_GAP, IMG_GAP, TITLE_H, CAPTION_H = 16, 10, 30, 26
 MAIN_MIN = 60  # 重点列（"main": true）至少占的宽度百分比
@@ -198,8 +202,6 @@ def build_html(root: Path, report: dict) -> Path:
                            + "".join(figure_html(shots, img, caps, single=single_col) for img in col["images"])
                            + "</div></div>")
             out.append("</div>")
-        if s.get("evidence"):
-            out.append(f"<pre>{esc(s['evidence'])}</pre>")
         out.append("</div>")
     out.append("</main></body></html>")
     target = root / f"{report_stem(report)}.html"
@@ -251,8 +253,6 @@ def build_md(root: Path, report: dict, image_base: str, image_map: dict | None =
                     parts.append(f"<img src=\"{src(img['file'])}\" width=\"100%\"><br>")
                 cells.append(f"<td width=\"{w:.0f}%\" valign=\"top\">{''.join(parts)}</td>")
             lines += ["<table><tr>" + "".join(cells) + "</tr></table>", ""]
-        if s.get("evidence"):
-            lines += ["```", s["evidence"], "```"]
     target = root / f"{report_stem(report)}.md"
     target.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return target
@@ -260,6 +260,11 @@ def build_md(root: Path, report: dict, image_base: str, image_map: dict | None =
 
 def main(argv: list[str]) -> None:
     root = Path(argv[1] if len(argv) > 1 and not argv[1].startswith("--") else ".")
+    problems = check.check(root)
+    if problems:
+        for problem in problems:
+            print("✗", problem)
+        sys.exit(1)
     image_base = argv[argv.index("--image-base") + 1] if "--image-base" in argv else "shots"
     image_map = {}
     if "--image-map" in argv:

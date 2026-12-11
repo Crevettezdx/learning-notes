@@ -5,7 +5,7 @@
     from annotate import Marker
     m = Marker(page)
     m.text("用户名或密码不对", "错误密码被拒绝")          # 按文字找，主页面和所有 iframe 都找
-    m.texts(["authzfx-f-all", "authzfx-l-chen"], "能看到的 7 个库")  # 几段文字合成一个框
+    m.texts(["示例库甲", "示例库乙"], "能看到的两个库")  # 几段文字合成一个框
     m.locator(page.get_by_role("button", name="上传"), "从这里上传")
     m.locators([row.locator("td").nth(0), row.locator("td").nth(1)], "u_li 是访客")  # 几个元素合成一个框
     m.box(100, 200, 300, 40, "手工指定的区域")             # 页面坐标
@@ -217,6 +217,8 @@ def terminal_page(page, command: str, output: str) -> None:
     """Show a command and its output as a terminal-like page, so command-line evidence gets a screenshot too."""
     import html
     page.set_content(
-        "<body style='margin:0;background:#1e1f24;color:#e6e6e6;font:15px/1.6 \"DejaVu Sans Mono\",monospace'>"
+        "<body style='margin:0;background:#1e1f24;color:#e6e6e6;font:15px/1.6 "
+        '\"DejaVu Sans Mono\",\"Noto Sans Mono CJK SC\",\"Noto Sans CJK SC\",'
+        '\"PingFang SC\",\"Microsoft YaHei\",monospace\'> '
         "<pre style='margin:0;padding:22px 26px;white-space:pre-wrap'>"
         f"<span style='color:#7ee787'>$</span> {html.escape(command)}\n{html.escape(output)}</pre></body>")

@@ -85,10 +85,27 @@ def texts(obj):
 
 def check(root: Path) -> list[str]:
     problems: list[str] = []
-    report = json.loads((root / "report.json").read_text(encoding="utf-8"))
+    try:
+        report = json.loads((root / "report.json").read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return [f"找不到 report.json：{root / 'report.json'}"]
+    except json.JSONDecodeError as exc:
+        return [f"report.json JSON 格式错误：第 {exc.lineno} 行第 {exc.colno} 列，{exc.msg}"]
+    except (OSError, UnicodeError) as exc:
+        return [f"无法读取 report.json：{exc}"]
+    if not isinstance(report, dict):
+        return ["report.json 顶层必须是 JSON 对象"]
     shots = root / "shots"
     marks_file = shots / "marks.json"
-    marks = json.loads(marks_file.read_text(encoding="utf-8")) if marks_file.exists() else {}
+    try:
+        marks = json.loads(marks_file.read_text(encoding="utf-8")) if marks_file.exists() else {}
+    except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+        return [f"无法读取 shots/marks.json：{exc}"]
+    if not isinstance(marks, dict) or any(
+        not isinstance(labels, list) or any(not isinstance(label, str) or not label.strip() for label in labels)
+        for labels in marks.values()
+    ):
+        return ["shots/marks.json 必须是图片文件名到标注说明列表的 JSON 对象"]
     for key in ("title", "short_title", "background", "scope", "steps"):
         if not report.get(key):
             problems.append(f"缺少 {key}")
@@ -110,6 +127,8 @@ def check(root: Path) -> list[str]:
                 problems.append(f"验证点「{scope.get('point')}」引用了不存在的步骤 {sid}")
     for s in report.get("steps", []):
         name = f"步骤 {s.get('id')}"
+        if s.get("evidence"):
+            problems.append(f"{name} 不要用纯文本 evidence 替代截图：命令或接口输出请用 annotate.terminal_page 生成终端截图并画红框标注")
         for key in ("title", "action", "verified"):
             if not s.get(key):
                 problems.append(f"{name} 缺少 {key}")
