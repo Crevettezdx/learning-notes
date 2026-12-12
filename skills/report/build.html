@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' file:; style-src 'unsafe-inline'; img-src blob: data:; frame-src 'self' blob: data: file:;">
+<title>离线报告生成器</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1240px;background:#f3f6fa;color:#172b47;font:15px/1.65 system-ui,sans-serif;padding:30px}
+h1{font-size:26px;margin:0}p{margin:6px 0 16px;color:#465c74}label,summary{font-weight:650}section{border:1px solid #d8e1ed;background:white;border-radius:14px;padding:20px;margin:16px 0}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:12px 0}input,select,textarea,button,a{font:inherit;max-width:100%}
+textarea{width:100%;resize:vertical;min-height:9em;font:14px/1.6 monospace}
+textarea,input,select{padding:7px;border-radius:6px;border:1px solid #ccd7e7;background:#fafbfe}button,a{background:#eff4fc;border:1px solid #c7d6eb;color:#164798;font-weight:600;cursor:pointer;border-radius:7px;padding:7px 16px;text-decoration:none}
+button:hover,a:hover{filter:brightness(.96)}#go{background:#2258bb;color:white}#msg{color:#345c50;overflow-wrap:anywhere}#msg.err{color:#a22c22}
+iframe{width:100%;height:78vh;border:1px solid #c8d3e4;border-radius:10px}summary{cursor:pointer}canvas{max-width:100%;touch-action:none;cursor:crosshair;border:1px solid #ddd}small{font-size:13px;color:#62748d}
+@media(max-width:600px){body{padding:12px}section{padding:14px}}
+</style></head><body>
+<h1>离线报告生成器</h1>
+<p>所有处理都在当前浏览器内完成。报告类型由数据决定。选择文件或粘贴 JSON 即可预览和导出。</p>
+<section>
+<div class="row"><label for="json">报告数据</label><input type="file" id="json" accept=".json"><small>可先选 examples 目录中的示例试用</small></div>
+<textarea id="data" aria-label="报告 JSON" spellcheck="false" rows="8" placeholder="在这里粘贴 report.json 的内容"></textarea>
+<div class="row"><label for="files">图片与标注</label><input type="file" id="files" multiple accept=".png,.json"><small>一次选中 shots 里的所有 PNG 和已有的 marks.json。新选择会替换当前图片。</small></div>
+<details><summary>给未标注的截图画红框</summary>
+<p>选择一张已脱敏的原图，输入说明，在图上拖动鼠标或手指画框。导出后把标注图和 marks.json 一起保存至报告的 shots 目录。请另存原图。</p>
+<div class="row"><select id="pick" aria-label="截图"></select><input id="label" maxlength="20" placeholder="红框说明，最多 20 字" aria-label="红框说明"><button id="undo">撤销上一个框</button></div>
+<canvas id="canvas" hidden></canvas><div class="row" id="saves"></div></details>
+<div class="row"><button id="go">检查并预览</button><span role="status" id="msg"></span></div>
+<div class="row" id="out"></div>
+<small>单文件 HTML 包含图片。Markdown 引用同目录下的 shots 文件夹。检查结果只覆盖数据结构，请另行核实事实、截图和脱敏。</small>
+</section>
+<iframe id="preview" title="报告预览" sandbox hidden></iframe>
+<script src="scripts/report.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const files=new Map(), drawings=new Map(), originals=new Map();
+let marks=Object.create(null), start=null, selection=0;
+function say(message='',error=false){$('msg').textContent=message;$('msg').className=error?'err':'';}
+function clearLinks(id){
+  for(const el of $(id).querySelectorAll('a'))URL.revokeObjectURL(el.href);
+  $(id).replaceChildren();
+}
+function invalidate(){
+  clearLinks('out');$('preview').hidden=true;$('preview').srcdoc='';say();
+}
+function link(id,title,file,body,type) {
+  const el=document.createElement('a');
+  el.textContent=title;el.download=file;el.href=URL.createObjectURL(new Blob([body],{type}));
+  $(id).append(el);
+}
+$('data').oninput=invalidate;
+$('json').onchange=async()=>{
+  invalidate();$('data').value='';
+  if($('json').files[0])$('data').value=await $('json').files[0].text();
+};
+function show(){
+  start=null;
+  const name=$('pick').value, canvas=$('canvas'), image=originals.get(name);
+  canvas.hidden=!image;
+  clearLinks('saves');
+  if(!image)return;
+  canvas.width=image.width;canvas.height=image.height;
+  const ctx=canvas.getContext('2d');ctx.drawImage(image.image,0,0);
+  for(const b of drawings.get(name)){
+    ctx.strokeStyle='#e5484d';ctx.lineWidth=3;
+    ctx.strokeRect(b.x,b.y,b.w,b.h);
+    ctx.font='600 15px sans-serif';const width=Math.ceil(ctx.measureText(b.label).width)+16;
+    const x=Math.max(0,Math.min(b.x,image.width-width)),y=b.y>=32?b.y-31:Math.min(image.height-26,b.y+b.h+5);
+    ctx.fillStyle='#cf3037';ctx.fillRect(x,y,width,26);ctx.fillStyle='white';ctx.fillText(b.label,x+8,y+18);
+  }
+  if(drawings.get(name).length){
+    const data=Uint8Array.from(atob(canvas.toDataURL().split(',')[1]),c=>c.charCodeAt(0));
+    files.set(name,data);marks[name]=drawings.get(name).map(b=>b.label);
+    link('saves','保存这张标注图',name,data,'image/png');
+  } else if(image.original) {files.set(name,image.original);delete marks[name];}
+  if(Object.keys(marks).length)link('saves','保存全部标注说明','marks.json',JSON.stringify(marks,null,2),'application/json');
+}
+$('files').onchange=async()=>{
+  invalidate();const current=++selection;
+  $('go').disabled=true;files.clear();drawings.clear();originals.clear();marks=Object.create(null);
+  $('pick').replaceChildren();show();
+  try {
+    const selected=Array.from($('files').files);
+    const info=selected.find(f=>f.name==='marks.json');
+    if(info)marks=JSON.parse(await info.text());
+    if(!marks||typeof marks!=='object'||Array.isArray(marks))throw Error('marks.json 应为对象');
+    for(const file of selected){
+      if(file.name==='marks.json')continue;
+      const name=Report.pngName(file.name);
+      if(files.has(name))throw Error('图片重名');
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      const image=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      if(selection!==current)return;
+      files.set(name,bytes);
+      if(marks[name]?.length)continue;
+      originals.set(name,{width:image.width,height:image.height,image,original:bytes});
+      drawings.set(name,[]);$('pick').add(new Option(name,name));
+    }
+    show();say('已读取 '+files.size+' 张图片');
+  }catch(e){files.clear();say(e.message,true);}
+  finally{if(selection===current)$('go').disabled=false;}
+};
+$('pick').onchange=show;
+function point(e){
+  const c=$('canvas'),r=c.getBoundingClientRect();
+  return [Math.max(1,Math.min(c.width-2,Math.round((e.clientX-r.left)*c.width/r.width))),
+          Math.max(1,Math.min(c.height-2,Math.round((e.clientY-r.top)*c.height/r.height)))];
+}
+$('canvas').onpointerdown=e=>{
+  if(!$('label').value.trim()){say('请先写红框说明',true);return;}
+  start=point(e);$('canvas').setPointerCapture(e.pointerId);
+};
+$('canvas').onpointercancel=()=>{start=null;};
+$('canvas').onpointerup=e=>{
+  if(!start)return;
+  const [x,y]=point(e),w=Math.abs(x-start[0]),h=Math.abs(y-start[1]);
+  if(w>4&&h>4){
+    drawings.get($('pick').value).push({x:Math.min(x,start[0]),y:Math.min(y,start[1]),w,h,label:$('label').value.trim()});
+    $('label').value='';invalidate();show();
+  }
+  start=null;
+};
+$('undo').onclick=()=>{drawings.get($('pick').value)?.pop();invalidate();show();};
+$('go').onclick=()=>{
+  invalidate();
+  try{
+    const result=Report.generate(JSON.parse($('data').value),marks,name=>files.get(name));
+    $('preview').srcdoc=result.html;$('preview').hidden=false;
+    link('out','下载单文件 HTML',result.stem+'.html',result.html,'text/html;charset=utf-8');
+    link('out','下载 Markdown',result.stem+'.md',result.markdown,'text/markdown;charset=utf-8');
+    say('结构检查通过　'+result.stem+'　'+result.status);
+  }catch(e){say(e.message,true);}
+};
+</script></body></html>

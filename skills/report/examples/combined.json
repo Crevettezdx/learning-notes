@@ -1,0 +1,142 @@
+{
+  "mode": "combined",
+  "title": "订单导出缺行及修复复验",
+  "short_title": "订单导出",
+  "meta": [
+    "教学示例 · 数据为演示构造，不代表真实测试"
+  ],
+  "environment": [
+    {
+      "header": [
+        "环境",
+        "数据"
+      ],
+      "rows": [
+        [
+          "示例环境",
+          "含两行的订单清单"
+        ]
+      ]
+    }
+  ],
+  "overview": [
+    "清单有两行订单，导出文件只有一行。",
+    "处理导出文件时可能漏掉最后一单。",
+    "示例版本已修改，复验覆盖了两行清单。"
+  ],
+  "reproductions": [
+    {
+      "id": "R1",
+      "title": "导出文件缺少一行",
+      "tag": "已复现",
+      "action": "导出含两条记录的清单，统计 CSV 数据行数。",
+      "phenomenon": "清单有两条记录，CSV 除表头外只有一行。",
+      "record": {
+        "source": "示例导出任务 A 的校验日志",
+        "output": "orders=2\ncsv_rows=1",
+        "highlight": "csv_rows=1",
+        "label": "导出文件少了一行"
+      }
+    }
+  ],
+  "root_causes": [
+    {
+      "id": "C1",
+      "title": "遍历在末行前停止",
+      "confidence": "已证实",
+      "refs": "R1",
+      "summary": "示例版本的循环上界少算一行。",
+      "basis": "同一版本的循环边界和任务 A 的计数一致，修改这一条件后任务 B 导出了两行。",
+      "steps": [
+        {
+          "no": "1",
+          "stage": "清单",
+          "detail": "清单共两行。"
+        },
+        {
+          "no": "2",
+          "stage": "导出任务",
+          "detail": "只处理索引 0，忽略了索引 1。"
+        },
+        {
+          "no": "3",
+          "stage": "CSV",
+          "detail": "最终只包含一行数据。"
+        }
+      ],
+      "code_refs": [
+        {
+          "path": "example/export.js:18",
+          "note": "示例循环以 i < rows.length - 1 为终止条件。"
+        }
+      ]
+    }
+  ],
+  "solutions": [
+    {
+      "id": "C1",
+      "title": "修正遍历范围",
+      "recommended": "以实际长度为上界，添加行数回归用例。",
+      "options": [
+        {
+          "name": "修正上界",
+          "scope": "导出循环",
+          "pros": "改动小",
+          "cons": "需测试边界条件",
+          "priority": "推荐"
+        },
+        {
+          "name": "改用迭代器",
+          "scope": "导出函数",
+          "pros": "减少索引计算",
+          "cons": "需复核依赖索引的逻辑",
+          "priority": "备选"
+        }
+      ]
+    }
+  ],
+  "background": [
+    "订单导出必须包含清单里的全部记录。"
+  ],
+  "scope": [
+    {
+      "point": "导出行数",
+      "how": "比较清单与 CSV 的数据行数",
+      "steps": "V1"
+    },
+    {
+      "point": "空清单",
+      "how": "导出空清单并核对列名",
+      "steps": "V2"
+    }
+  ],
+  "steps": [
+    {
+      "id": "V1",
+      "title": "两行清单导出后仍有两行",
+      "result": "通过",
+      "action": "导出清单，读取 CSV，排除表头后计数。",
+      "expect": "导出 2 行数据。",
+      "actual": "文件中有 2 行数据。",
+      "verified": "本次两行清单没有漏单。",
+      "record": {
+        "source": "示例导出任务 B 的校验日志",
+        "output": "orders=2\ncsv_rows=2",
+        "highlight": "csv_rows=2",
+        "label": "两行记录均已导出"
+      },
+      "causes": "C1"
+    },
+    {
+      "id": "V2",
+      "title": "空清单导出",
+      "action": "清空测试清单后再次导出。",
+      "result": "未执行",
+      "reason": "未提供空清单的测试数据。",
+      "verified": "暂时不能判断空文件是否保留列名。",
+      "causes": "C1"
+    }
+  ],
+  "conclusion": "两行清单通过检查，空清单仍待验证。",
+  "change": "修订导出循环，处理清单中的最后一行。"
+}

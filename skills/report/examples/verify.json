@@ -1,0 +1,63 @@
+{
+  "mode": "verify",
+  "title": "订单导出验收",
+  "short_title": "订单导出",
+  "meta": [
+    "教学示例 · 数据为演示构造，不代表真实测试"
+  ],
+  "environment": [
+    {
+      "header": [
+        "环境",
+        "数据"
+      ],
+      "rows": [
+        [
+          "示例环境",
+          "含两行的订单清单"
+        ]
+      ]
+    }
+  ],
+  "background": [
+    "订单导出必须包含清单里的全部记录。"
+  ],
+  "scope": [
+    {
+      "point": "导出行数",
+      "how": "比较清单与 CSV 的数据行数",
+      "steps": "V1"
+    },
+    {
+      "point": "空清单",
+      "how": "导出空清单并核对列名",
+      "steps": "V2"
+    }
+  ],
+  "steps": [
+    {
+      "id": "V1",
+      "title": "两行清单导出后仍有两行",
+      "result": "通过",
+      "action": "导出清单，读取 CSV，排除表头后计数。",
+      "expect": "导出 2 行数据。",
+      "actual": "文件中有 2 行数据。",
+      "verified": "本次两行清单没有漏单。",
+      "record": {
+        "source": "示例导出任务 B 的校验日志",
+        "output": "orders=2\ncsv_rows=2",
+        "highlight": "csv_rows=2",
+        "label": "两行记录均已导出"
+      }
+    },
+    {
+      "id": "V2",
+      "title": "空清单导出",
+      "action": "清空测试清单后再次导出。",
+      "result": "未执行",
+      "reason": "未提供空清单的测试数据。",
+      "verified": "暂时不能判断空文件是否保留列名。"
+    }
+  ],
+  "conclusion": "两行清单通过检查，空清单仍待验证。"
+}

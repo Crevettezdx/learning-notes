@@ -21,9 +21,15 @@
 
 - [论文交互学习 Skill](./skills/paper-learning/SKILL.md)：先由助手通读、讲解论文，再逐个逻辑单元讨论，确认后沉淀以图为主的 Markdown 笔记。
 - [架构图与数据流 Skill（flow-arch）](./skills/flow-arch/SKILL.md)：用 Python 生成架构图、数据流图及 7 种配套版式，带浏览器布局检查，输出 HTML 和 PNG。
-- [验证报告 Skill（verify-report）](./skills/verify-report/SKILL.md)：基于 Playwright 截图与红框标注生成面向审阅者的验证报告，支持左右对照并输出 HTML 与 PR 用 Markdown。
+- [统一报告 Skill（report）](./skills/report/SKILL.md) 按任务生成验证报告、问题定位报告或定位与复验合并报告，支持真实截图标注、原始记录和机制图，输出单文件 HTML 和 PR 用 Markdown。
 - [讲解视频 Skill（explainer-video）](./skills/explainer-video/SKILL.md)：用 Python 编写配音与分镜脚本，自动合成语音、渲染帧并生成带字幕的 1080p 技术讲解视频。
 - [复杂任务分工 Skill（delegate）](./skills/delegate/SKILL.md)：由主 Agent 负责计划、拆分与验收，子 Agent 负责实施，记录过程问题并在任务结束后沉淀规则改进。
+
+### 使用统一报告
+
+将完整的 [report 目录](./skills/report/) 复制到 Claude Code 的 `~/.claude/skills/` 或 Codex 的 `$CODEX_HOME/skills/`（默认 `~/.codex/skills/`）。在 Claude Code 输入 `/report`，在 Codex 输入 `$report`，再说明要验收的需求或要排查的问题。
+
+下载后直接在浏览器中打开 `report/build.html`，即可离线预览、标注截图并导出报告。也可以使用 Node.js 16 及以上版本运行 `node skills/report/scripts/report.js "<报告目录>"`。两种方式共用同一套校验和排版逻辑，无需安装第三方包。旧版数据与迁移步骤见[兼容说明](./skills/verify-report/README.md)。
 
 ## 目录约定
 
@@ -48,7 +54,8 @@ learning-notes/
     │   ├── SKILL.md
     │   └── agents/openai.yaml
     ├── flow-arch/                    # 架构图与数据流生成 Skill
-    ├── verify-report/                # 截图红框验证报告 Skill
+    ├── report/                       # 验证、问题定位与修复复验
+    ├── verify-report/                # 旧项目使用的脚本和样例，已停用技能入口
     ├── explainer-video/              # 1080p 技术讲解视频 Skill
     └── delegate/                     # 复杂任务分工与验收 Skill
 ```
