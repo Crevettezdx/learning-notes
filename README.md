@@ -24,6 +24,7 @@
 - [统一报告 Skill（report）](./skills/report/SKILL.md) 按任务生成验证报告、问题定位报告或定位与复验合并报告，支持真实截图标注、原始记录和机制图，输出单文件 HTML 和 PR 用 Markdown。
 - [讲解视频 Skill（explainer-video）](./skills/explainer-video/SKILL.md)：用 Python 编写配音与分镜脚本，自动合成语音、渲染帧并生成带字幕的 1080p 技术讲解视频。
 - [复杂任务分工 Skill（delegate）](./skills/delegate/SKILL.md)：由主 Agent 负责计划、拆分与验收，子 Agent 负责实施，记录过程问题并在任务结束后沉淀规则改进。
+- [Paseo 断连巡检与自动恢复 Skill（paseo-watchman）](./skills/paseo-watchman/SKILL.md)：持续看护 Paseo 上指定 provider/model 的活跃 Agent，中转或模型通道出现 503/断连时自动探测，恢复后唤醒继续执行，并在 5 分钟、10 分钟、20 分钟三档之间调节巡检频率。
 
 ### 使用统一报告
 
@@ -57,7 +58,8 @@ learning-notes/
     ├── report/                       # 验证、问题定位与修复复验
     ├── verify-report/                # 旧项目使用的脚本和样例，已停用技能入口
     ├── explainer-video/              # 1080p 技术讲解视频 Skill
-    └── delegate/                     # 复杂任务分工与验收 Skill
+    ├── delegate/                     # 复杂任务分工与验收 Skill
+    └── paseo-watchman/               # Paseo Agent 断连巡检与自动恢复 Skill
 ```
 
 - 每个主题使用独立目录，主题 README 作为入口。
