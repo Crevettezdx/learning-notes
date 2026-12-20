@@ -29,7 +29,8 @@ description: >-
 | 恢复观察间隔 | **600 秒（10 分钟）** | 刚唤醒恢复，或首次启动且当前无故障时使用 |
 | 稳定看护间隔 | **1200 秒（20 分钟）** | 在 10 分钟档位连续正常达到 3 次后自动切换 |
 | 连续正常阈值 | **3 次** | 再次出现可恢复 `error` 时计数重置为 0，恢复后重新从 10 分钟档开始 |
-| 停止条件 | 持续运行，直到用户明确叫停 | 不因某个 Agent 转为 `idle` 或任务完成而自动停止 |
+| 空轮次自动停止 | 超过 **2 轮**（即连续 3 轮为空） | 监控集合为空时累计空轮次；只要重新出现活跃目标 Agent 即重置为 0 |
+| 停止条件 | 用户明确叫停，或连续超过 2 轮无需要监控的 Agent | 不因某个 Agent 转为 `idle` 而停止；仅当监控集合为空且超过 2 轮时自动停止 |
 
 用户在启动或运行中指定了其他时间间隔、阈值、目标模型或 Agent 列表时，以用户指定为准。
 
@@ -57,7 +58,7 @@ python3 scripts/probe_channel.py --provider <provider_name> --model <model_name>
 
 ## 三档自适应状态机
 
-用两个状态变量在每次定时任务 prompt 中向下传递：`consecutive_ok`（连续无故障巡检次数，初始为 0）与 `reported_idle`（各 `idle` Agent 上次已汇报的 `updatedAt` 时间戳，避免重复播报）。
+用三个状态变量在每次定时任务 prompt 中向下传递：`consecutive_ok`（连续无故障巡检次数，初始为 0）、`consecutive_empty`（连续无需要监控 Agent 的轮次，初始为 0）与 `reported_idle`（各 `idle` Agent 上次已汇报的 `updatedAt` 时间戳，避免重复播报）。
 
 | 档位 | 下次间隔 | 触发条件 | 后续状态变化 |
 |---|---|---|---|
@@ -76,6 +77,13 @@ python3 scripts/probe_channel.py --provider <provider_name> --model <model_name>
 - 排除守护 Agent 自身。
 - 匹配目标 `provider/model`（若用户指定了白名单 ID，则仅监控白名单中的 Agent）。
 - 若某个 Agent 状态为 `idle` 且距离上次更新超过 7 天（用户特别指定的除外），将其视为历史陈旧会话跳过。
+
+**空集合检查**：
+
+- 若过滤后的目标监控集合为空（没有需要监控的活跃 Agent，注意等待用户回复的近期 `idle` Agent 仍算需要监控）：将 `consecutive_empty` 加 1。
+  - 若 `consecutive_empty > 2`（已超过 2 轮没有需要监控的 Agent）：自动停止监控，不再安排下一次定时器，并向用户汇报已自动退出。
+  - 若 `consecutive_empty <= 2`：保留当前巡检档位安排下一次定时器，并在简报中告知当前连续空轮次。
+- 若目标监控集合非空：将 `consecutive_empty` 重置为 `0`，继续执行第 2 步。
 
 ### 2. 检查每个目标 Agent 的状态
 
@@ -119,7 +127,7 @@ python3 scripts/probe_channel.py --provider <provider_name> --model <model_name>
 
 1. `consecutive_ok = consecutive_ok + 1`。
 2. 若 `consecutive_ok < 3`，安排 **600 秒（10 分钟）** 后巡检；若 `consecutive_ok >= 3`，安排 **1200 秒（20 分钟）** 后巡检。
-3. 将最新的 `consecutive_ok` 与 `reported_idle` 记录写入下一次定时器的提示词中，确保上下文压缩或跨轮次后状态不丢失。
+3. 将最新的 `consecutive_ok`、`consecutive_empty` 与 `reported_idle` 记录写入下一次定时器的提示词中，确保上下文压缩或跨轮次后状态不丢失。
 
 ### 6. 向用户输出简报
 
